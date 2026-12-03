@@ -379,6 +379,13 @@ function movePlayer(dt){
  if(state.mode==='online'&&clock.elapsedTime-state.lastState>.12){state.lastState=clock.elapsedTime;netSend({type:'state',x:player.x,z:player.z,yaw:player.yaw,region:regionAt(player.x,player.z)?.name||'Open water'});}
  for(const r of remotePlayers.values()){r.group.position.x=THREE.MathUtils.damp(r.group.position.x,r.targetX,5,dt);r.group.position.z=THREE.MathUtils.damp(r.group.position.z,r.targetZ,5,dt);r.group.position.y=heightAt(r.group.position.x,r.group.position.z);r.group.rotation.y=r.yaw;}
 }
+function updateRangefinder(){
+ if(!state.rangefinderActive){$('rangeReadout').style.display='none';return;}
+ $('rangeReadout').style.display='block';camera.updateMatrixWorld(true);raycaster.setFromCamera(center,camera);
+ let hit=null,dist=Infinity;
+ for(const a of animalRecords){if(a.down||a.harvested)continue;const xs=raycaster.intersectObjects(a.meshes,false);if(xs.length&&xs[0].distance<dist){dist=xs[0].distance;hit=a;}}
+ $('rangeReadout').textContent=hit?('RANGE  '+dist.toFixed(1)+' M  ·  '+hit.species.toUpperCase()):'RANGEFINDER · NO TARGET IN SIGHT';
+}
 function updateClock(dt){
  state.day=(state.day+dt*.025)%24;const sun=Math.max(0,Math.sin((state.day-6)/12*Math.PI));
  scene.children.find(o=>o.isHemisphereLight).intensity=.25+sun*1.2;
@@ -399,7 +406,7 @@ function togglePin(){state.pin={x:player.x,z:player.z};notify('Compass pin dropp
 function update(){
  requestAnimationFrame(update);const dt=Math.min(clock.getDelta(),.05);frameCount++;
  if(state.started){
-  movePlayer(dt);updateAnimals(dt);updateNPCs(dt);updateClock(dt);showInteractionHint();
+  movePlayer(dt);updateAnimals(dt);updateNPCs(dt);updateClock(dt);updateRangefinder();showInteractionHint();
   for(const m of mixers)m.update(dt);
  }
  if(toastTimer>0){toastTimer-=dt;if(toastTimer<=0)$('toast').classList.remove('show');}
@@ -410,6 +417,7 @@ function keydown(e){
  if(!state.started)return;
  if(k===' '&&!e.repeat&&player.ground&&!state.boatMode){player.vy=8;player.ground=false;}
  if(k==='e'&&!e.repeat)interact();if(k==='r'&&!e.repeat)reload();if(k==='v'&&!e.repeat)setThird(!state.third);
+ if(k==='f'&&!e.repeat){state.rangefinderActive=!state.rangefinderActive;notify(state.rangefinderActive?'Rangefinder active. Aim at an animal to measure distance.':'Rangefinder off.',1.8);}
  if(k==='i'&&!e.repeat)openShop();if(k==='b'&&!e.repeat)openBuild();if(k==='c'&&!e.repeat)openChat();if(k==='m'&&!e.repeat)togglePin();if(k==='k'&&!e.repeat)openMissions();
  if(k==='escape'&&state.selectedBuild){state.selectedBuild=null;notify('Placement cancelled.',1.3);}
 }
@@ -423,7 +431,7 @@ document.addEventListener('contextmenu',e=>e.preventDefault());
 $('game').addEventListener('click',()=>{if(state.started&&document.pointerLockElement!==$('game'))$('game').requestPointerLock?.();});
 $('closeModal').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
 $('modalBody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.buy!==undefined)buyWeapon(b.dataset.buy);if(b.dataset.gear!==undefined)buyGear(Number(b.dataset.gear));if(b.dataset.build)placementMode(b.dataset.build);});
-$('shopBtn').onclick=openShop;$('buildBtn').onclick=openBuild;$('chatBtn').onclick=()=>openChat();$('mapBtn').onclick=openMap;$('helpBtn').onclick=()=>openModal('FIELD CONTROLS','<p><b>Move:</b> WASD · mouse look · Shift sprint · Space jump</p><p><b>Hunt:</b> Hold right mouse to scope · Left mouse to fire · R reload · E harvest</p><p><b>World:</b> E interact · I shop · B build · C chat · M drop map pin · K objectives · V camera</p><p><b>Speedboat:</b> Board at the east dock with E · WASD steer and throttle · E disembark at shore.</p><p><b>Controller:</b> Left stick move · right stick look · LT scope · RT fire · A jump · X reload · B interact · Y camera.</p>');
+$('rangeBtn').onclick=()=>{state.rangefinderActive=!state.rangefinderActive;notify(state.rangefinderActive?'Rangefinder active.':'Rangefinder off.',1.6);};$('shopBtn').onclick=openShop;$('buildBtn').onclick=openBuild;$('chatBtn').onclick=()=>openChat();$('mapBtn').onclick=openMap;$('helpBtn').onclick=()=>openModal('FIELD CONTROLS','<p><b>Move:</b> WASD · mouse look · Shift sprint · Space jump · F rangefinder</p><p><b>Hunt:</b> Hold right mouse to scope · Left mouse to fire · R reload · E harvest</p><p><b>World:</b> E interact · I shop · B build · C chat · M drop map pin · K objectives · V camera</p><p><b>Speedboat:</b> Board at the east dock with E · WASD steer and throttle · E disembark at shore.</p><p><b>Controller:</b> Left stick move · right stick look · LT scope · RT fire · A jump · X reload · B interact · Y camera.</p>');
 $('soloBtn').onclick=()=>startGame('solo');$('hostBtn').onclick=()=>connectOnline('host');$('joinBtn').onclick=()=>connectOnline('join');
 for(const b of document.querySelectorAll('[data-move]')){const map={forward:'w',back:'s',left:'a',right:'d'},k=map[b.dataset.move];b.onpointerdown=e=>{e.preventDefault();touchKeys.add(k);};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>touchKeys.delete(k);}
 for(const b of document.querySelectorAll('[data-act]')){const a=b.dataset.act;b.onpointerdown=e=>{e.preventDefault();if(a==='aim'){state.padAim=true;setAim(true);}if(a==='fire')fire();if(a==='jump'&&player.ground){player.vy=8;player.ground=false;}if(a==='interact')interact();};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>{if(a==='aim'){state.padAim=false;setAim(state.mouseAim);}};}
