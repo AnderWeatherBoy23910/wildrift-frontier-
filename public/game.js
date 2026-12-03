@@ -199,10 +199,11 @@ async function loadAnimal(a,i){
   for(let h=0;h<count;h++){
    const p=spawnPos(r,i*count+h),wrapper=new THREE.Group();wrapper.position.set(p.x,heightAt(p.x,p.z),p.z);
    const model=cloneSkeleton(gltf.scene);model.scale.copy(root.scale);model.position.copy(root.position);
-   const meshes=[];model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;meshes.push(o);}});
+   const meshes=[],bones=[];model.traverse(o=>{if(o.isMesh){o.castShadow=false;o.receiveShadow=false;meshes.push(o);}if(o.isBone)bones.push(o);});
    wrapper.add(model);scene.add(wrapper);
    const mixer=gltf.animations?.length?new THREE.AnimationMixer(model):null;if(mixer){mixer.clipAction(gltf.animations[0]).play();mixers.push(mixer);}
-   animalRecords.push({species:a.name,region:r.name,wrapper,model,meshes,mixer,health:1,down:false,targetX:p.x+(Math.random()-.5)*75,targetZ:p.z+(Math.random()-.5)*75,think:Math.random()*4,phase:Math.random()*6,speed:.8+Math.random()*1.1});
+   const legs=bones.filter(b=>/(leg|foot|ankle|knee|paw)/i.test(b.name));
+   animalRecords.push({species:a.name,region:r.name,wrapper,model,meshes,mixer,bones,legs,health:1,down:false,targetX:p.x+(Math.random()-.5)*75,targetZ:p.z+(Math.random()-.5)*75,think:Math.random()*4,phase:Math.random()*6,speed:.8+Math.random()*1.1});
    animalMeshes.push(...meshes);
   }
   state.loaded++;
@@ -302,7 +303,9 @@ function updateAnimals(dt){
   a.think-=dt;if(d<48&&near){a.targetX=p.x+(dx/(d||1))*55;a.targetZ=p.z+(dz/(d||1))*55;a.speed=4.8;a.think=1.5;}
   else if(a.think<=0){a.targetX=p.x+(Math.random()-.5)*95;a.targetZ=p.z+(Math.random()-.5)*95;a.speed=.65+Math.random()*1.25;a.think=3+Math.random()*6;}
   const vx=a.targetX-p.x,vz=a.targetZ-p.z,len=Math.hypot(vx,vz);
-  if(len>1.2){const step=Math.min(len,a.speed*dt);p.x+=vx/len*step;p.z+=vz/len*step;a.wrapper.rotation.y=Math.atan2(vx,vz);a.model.position.y=.035+Math.sin(clock.elapsedTime*8+a.phase)*.035;a.model.rotation.z=Math.sin(clock.elapsedTime*3+a.phase)*.018;}
+  if(len>1.2){const step=Math.min(len,a.speed*dt);p.x+=vx/len*step;p.z+=vz/len*step;a.wrapper.rotation.y=THREE.MathUtils.damp(a.wrapper.rotation.y,Math.atan2(vx,vz),5,dt);a.model.position.y=.035+Math.sin(clock.elapsedTime*8+a.phase)*.035;a.model.rotation.z=Math.sin(clock.elapsedTime*3+a.phase)*.018;
+   if(a.legs?.length){for(let i=0;i<a.legs.length;i++){const b=a.legs[i];b.rotation.x=Math.sin(clock.elapsedTime*9+a.phase+(i%2)*Math.PI)*.28;}}
+  }else if(a.legs?.length){for(const b of a.legs)b.rotation.x*=.85;}
   p.y=heightAt(p.x,p.z);
  }
 }
@@ -358,7 +361,7 @@ function movePlayer(dt){
   camera.position.set(player.x+Math.sin(player.yaw)*8,heightAt(player.x,player.z)+4,player.z+Math.cos(player.yaw)*8);camera.lookAt(player.x,heightAt(player.x,player.z)+1.6,player.z);
  }else if(state.boatMode){
   const turn=side||((val('arrowright')?1:0)-(val('arrowleft')?1:0));boat.rotation.y-=turn*dt*.95;
-  const throttle=forward||((val('arrowup')?1:0)-(val('arrowdown')?1:0));boatSpeed=THREE.MathUtils.damp(boatSpeed,throttle*32,1.8,dt);
+  const throttle=forward||((val('arrowup')?1:0)-(val('arrowdown')?1:0));boatSpeed=THREE.MathUtils.damp(boatSpeed,throttle*48,1.8,dt);
   boat.position.x+=-Math.sin(boat.rotation.y)*boatSpeed*dt;boat.position.z+=-Math.cos(boat.rotation.y)*boatSpeed*dt;boat.position.y=-1.2+Math.sin(clock.elapsedTime*2)*.14;
   player.x=boat.position.x;player.z=boat.position.z;camera.position.set(boat.position.x+Math.sin(boat.rotation.y)*13,boat.position.y+7,boat.position.z+Math.cos(boat.rotation.y)*13);camera.lookAt(boat.position.x,boat.position.y+1,boat.position.z);
  }else{
