@@ -1,38 +1,56 @@
 <!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#15251b">
-<title>WILDRIFT — Basic Base</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#111b18"><title>WILDRIFT — Frontier</title>
 <style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#15251b;color:#f2f1df;font-family:Arial,sans-serif}canvas{display:block;width:100%;height:100%}
-#hud{position:fixed;inset:0;pointer-events:none;z-index:2}.panel{background:#101a14d9;border:1px solid #e3e5c533;border-radius:9px;padding:10px 13px;backdrop-filter:blur(7px)}
-#brand{position:absolute;top:14px;left:14px;font-weight:900;letter-spacing:3px;color:#e5d6a4}#status{font-size:12px;margin-top:5px;color:#c8d1c1}
-#info{position:absolute;bottom:14px;left:14px;font-size:12px;line-height:1.5}#controls{position:absolute;right:14px;bottom:14px;font-size:11px;line-height:1.6;text-align:right}
-#roster{position:absolute;right:14px;top:14px;width:220px;max-height:42vh;overflow:auto;pointer-events:auto;font-size:11px}
-#roster b{display:block;color:#e5d6a4;margin-bottom:7px}.entry{display:flex;justify-content:space-between;gap:8px;padding:3px 0;border-bottom:1px solid #ffffff12}.ok{color:#a9db9d}.bad{color:#e6a08e}
-#buttons{position:absolute;bottom:15px;left:50%;transform:translateX(-50%);display:flex;gap:7px;pointer-events:auto}button{border:1px solid #c9c6a455;border-radius:6px;background:#3b583d;color:#fff9e5;padding:9px 11px;font-weight:bold;cursor:pointer}
-#notice{position:absolute;top:68%;left:50%;transform:translateX(-50%);opacity:0;transition:opacity .15s}#notice.show{opacity:1}
-#scope{display:none;position:fixed;inset:0;z-index:3;pointer-events:none;background:radial-gradient(circle,transparent 0 30%,#000e 31% 100%)}
-#scope:before{content:"";position:absolute;left:50%;top:50%;width:min(62vw,62vh);height:min(62vw,62vh);transform:translate(-50%,-50%);border:2px solid #d7dfcd;border-radius:50%;box-shadow:0 0 0 100vmax #000b}
-#cross{position:absolute;left:50%;top:50%;width:1px;height:min(62vw,62vh);background:#e2e6d5;transform:translate(-50%,-50%)}#cross:after{content:"";position:absolute;top:50%;left:-50%;width:min(62vw,62vh);height:1px;background:#e2e6d5}
-#start{position:fixed;inset:0;z-index:5;display:grid;place-items:center;background:linear-gradient(110deg,#08120feF,#16291dbd),radial-gradient(ellipse at 70% 40%,#687d4a,#14251a);padding:18px}
-#card{width:min(620px,100%);padding:25px}h1{font-size:clamp(38px,7vw,62px);letter-spacing:5px;color:#e7d9aa;margin:0}#card p{line-height:1.55;color:#dbe3d5}#card .keys{font-size:13px;line-height:1.7;color:#c6d0c1;margin:16px 0}#enter{width:100%;padding:13px;font-size:14px}#load{font-size:12px;color:#c4d0bb;margin-top:10px}
-@media(max-width:700px){#roster{top:auto;bottom:115px;max-height:28vh;width:180px}#controls{display:none}#buttons{bottom:9px}button{padding:8px;font-size:10px}}
+:root{--gold:#d9c58f;--cream:#f1ecdc;--glass:#101b17dd;--line:#d7d1b344;--green:#405d43}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#18251f;color:var(--cream);font-family:Arial,Helvetica,sans-serif}canvas#game{display:block;width:100%;height:100%;outline:0}
+button,input{font:inherit}button{cursor:pointer;border:1px solid #d6cda466;background:linear-gradient(#536c4d,#2b4632);color:#f7f2df;padding:10px 13px;border-radius:5px;font-weight:700;letter-spacing:.3px}button:hover{filter:brightness(1.2)}button:disabled{opacity:.4;cursor:not-allowed}input{width:100%;background:#0b1411;color:white;border:1px solid #d2cba555;border-radius:5px;padding:10px;outline:none}
+.panel{background:var(--glass);border:1px solid var(--line);border-radius:8px;backdrop-filter:blur(9px);box-shadow:0 6px 28px #0004}
+#hud{position:fixed;inset:0;z-index:2;pointer-events:none}#brand{position:absolute;top:13px;left:13px;padding:10px 13px;font-weight:900;letter-spacing:3px;color:var(--gold);font-size:17px}#sub{font-size:10px;letter-spacing:1.5px;color:#c4cdbb;margin-top:4px}
+#vitals{position:absolute;left:13px;top:78px;width:190px;padding:10px;font-size:11px} .barrow{display:flex;align-items:center;gap:7px;margin:5px 0}.barrow label{width:54px;color:#bdc6b6}.track{height:6px;background:#344139;flex:1;border-radius:9px;overflow:hidden}.fill{height:100%;width:100%;background:#8eae76;border-radius:9px}
+#mission{position:absolute;left:13px;bottom:14px;width:min(300px,43vw);padding:11px 13px;font-size:12px;line-height:1.5}#mission b{color:var(--gold);letter-spacing:1px;font-size:10px}#missionText{margin-top:4px}
+#topright{position:absolute;right:13px;top:13px;display:flex;gap:7px;align-items:flex-start}#topright .panel{padding:9px 11px;font-size:11px}#cash{color:var(--gold);font-weight:bold}#region{font-weight:bold}
+#crosshair{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:18px;height:18px;pointer-events:none;opacity:.9}#crosshair:before,#crosshair:after{content:"";position:absolute;background:#f4f1df;box-shadow:0 0 2px #000}#crosshair:before{width:2px;height:18px;left:8px;top:0}#crosshair:after{height:2px;width:18px;top:8px;left:0}
+#scope{position:fixed;inset:0;z-index:4;display:none;pointer-events:none;background:radial-gradient(circle,transparent 0 29%,#000d 30% 100%)}#scope:before{content:"";position:absolute;width:min(68vh,68vw);height:min(68vh,68vw);border:2px solid #d4ddc8;border-radius:50%;left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:0 0 0 100vmax #000c}#scope:after{content:"";position:absolute;width:min(68vh,68vw);height:1px;background:#e3e9d7;left:50%;top:50%;transform:translate(-50%,-50%);box-shadow:0 0 1px black}#scopeLine{position:absolute;height:min(68vh,68vw);width:1px;background:#e3e9d7;left:50%;top:50%;transform:translate(-50%,-50%)}
+#hint{position:absolute;left:50%;bottom:17%;transform:translateX(-50%);padding:8px 13px;font-size:12px;opacity:0;transition:opacity .15s;white-space:nowrap}#hint.show{opacity:1}
+#ammo{position:absolute;right:16px;bottom:18px;padding:9px 12px;text-align:right;font-size:12px}#ammo strong{font-size:23px;color:var(--gold)}
+#actions{position:absolute;right:13px;bottom:86px;display:flex;flex-direction:column;gap:5px;pointer-events:auto}#actions button{padding:7px 10px;font-size:10px}
+#touch{position:fixed;inset:0;z-index:3;pointer-events:none;display:none}.touchGroup{position:absolute;bottom:24px;display:flex;gap:8px;pointer-events:auto}.touchGroup button{width:55px;height:55px;border-radius:50%;background:#19251dbb;padding:3px;touch-action:none}.touchLeft{left:12px}.touchRight{right:12px}
+#scopeTip{position:absolute;right:15px;top:15px;color:#e7dfc2;font-size:11px}
+#modal{position:fixed;inset:0;z-index:8;display:none;place-items:center;background:#030a08aa;padding:16px}#modal.show{display:grid}.modalCard{width:min(720px,100%);max-height:90vh;overflow:auto;padding:20px}.modalHead{display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);padding-bottom:10px;margin-bottom:12px}.modalHead h2{margin:0;color:var(--gold);letter-spacing:2px;font-size:19px}.close{background:#29352e;padding:6px 10px}.items{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px}.item{border:1px solid var(--line);border-radius:6px;padding:10px;background:#19251f}.item b{display:block;color:#ebdfbb;margin-bottom:4px}.item small{display:block;color:#bdc9bb;line-height:1.45;margin-bottom:7px}.row{display:flex;gap:9px;align-items:center}.row>*{flex:1}
+#lobby{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:15px;background:linear-gradient(120deg,#07120fea,#17281ce5),radial-gradient(ellipse at 73% 45%,#6d8052,#0b1712)}#lobby.hide{display:none}.lobbyCard{width:min(760px,100%);padding:clamp(19px,4vw,34px)}.logo{font-size:clamp(40px,8vw,76px);font-weight:900;letter-spacing:7px;color:var(--gold);line-height:1}.tag{color:#c6d0bd;letter-spacing:3px;font-size:11px;margin-top:9px}.intro{max-width:620px;line-height:1.6;color:#d8e0d3;margin:17px 0 22px}.lobbyGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}.lobbyGrid button{min-height:65px;font-size:14px}.lobbyFields{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:13px}.lobbyFields input{min-width:0}.tiny{font-size:11px;color:#aebcae;line-height:1.5;margin-top:13px}.lobbyStatus{min-height:20px;font-size:12px;color:var(--gold);margin-top:10px}
+#chatlog{height:190px;overflow:auto;background:#07100c88;padding:8px;border-radius:5px;font-size:12px;line-height:1.5;margin-bottom:9px}.chatLine{padding:2px 0;border-bottom:1px solid #ffffff0c}.chatLine b{color:var(--gold)}
+#toast{position:fixed;z-index:12;top:18%;left:50%;transform:translateX(-50%);padding:10px 14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw;text-align:center}#toast.show{opacity:1}
+#mapMark{font-size:11px;color:#d1d9c8}
+@media(max-width:650px){#touch{display:block}#vitals{width:150px;font-size:10px}#actions{bottom:154px}#mission{width:52vw;font-size:10px}#topright .hideMobile{display:none}.lobbyGrid{grid-template-columns:1fr}.lobbyGrid button{min-height:46px}.lobbyFields{grid-template-columns:1fr}#ammo{right:10px;bottom:87px}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
-</head>
-<body>
+</head><body>
+<canvas id="game"></canvas>
 <div id="hud">
- <div id="brand" class="panel">WILDRIFT<div id="status">BASIC BASE · loading world</div></div>
- <div id="roster" class="panel"><b>MODEL-BACKED WILDLIFE · 23 SPECIES</b><div id="list"></div></div>
- <div id="info" class="panel">MARKSMAN RIFLE · <span id="ammo">5</span> / 25<br><span id="view">FIRST PERSON</span> · <span id="aim">HIP FIRE</span></div>
- <div id="controls" class="panel">WASD · MOVE &nbsp; MOUSE · LOOK<br>RMB · SCOPE &nbsp; LMB · FIRE &nbsp; R · RELOAD<br>SHIFT · SPRINT &nbsp; SPACE · JUMP &nbsp; V · CAMERA<br>PAD: STICKS · LT SCOPE · RT FIRE · A JUMP · X RELOAD</div>
- <div id="buttons"><button id="next">ADD NEXT SPECIES</button><button id="all">LOAD ALL 23</button></div>
- <div id="notice" class="panel"></div>
+ <div id="brand" class="panel">WILDRIFT<div id="sub">FRONTIER EXPEDITION</div></div>
+ <div id="vitals" class="panel">
+  <div class="barrow"><label>HEALTH</label><div class="track"><div class="fill" id="healthFill"></div></div><span id="healthN">100</span></div>
+  <div class="barrow"><label>HUNGER</label><div class="track"><div class="fill" id="hungerFill"></div></div><span id="hungerN">100</span></div>
+  <div class="barrow"><label>STAMINA</label><div class="track"><div class="fill" id="staminaFill"></div></div><span id="staminaN">100</span></div>
+ </div>
+ <div id="topright"><div class="panel"><span id="region">NORTH AMERICA</span><div id="clock">08:00 · CLEAR</div></div><div class="panel hideMobile"><span id="cash">$2,500</span><div id="roomLabel">SOLO EXPEDITION</div></div></div>
+ <div id="mission" class="panel"><b>ACTIVE OBJECTIVE</b><div id="missionText">Travel to the ranger camp and check in.</div><div id="missionCount" style="color:#b6c3b2;font-size:10px">0 / 1</div></div>
+ <div id="ammo" class="panel"><strong id="ammoN">5</strong> / <span id="reserveN">25</span><div id="weaponName">FIELD RIFLE</div></div>
+ <div id="actions"><button id="shopBtn">SHOP [I]</button><button id="buildBtn">BUILD [B]</button><button id="chatBtn">CHAT [C]</button><button id="mapBtn">MAP [M]</button><button id="helpBtn">CONTROLS [?]</button></div>
+ <div id="crosshair"></div><div id="hint" class="panel"></div>
 </div>
-<div id="scope"><div id="cross"></div></div>
-<div id="start"><div id="card" class="panel"><h1>WILDRIFT</h1><div style="letter-spacing:2px;color:#bbc9ae">BASIC BASE · FIELD TEST</div><p>A starter valley, model-backed wildlife and a rifle with a working optic. This is the clean foundation we'll build on.</p><div class="keys">KEYBOARD: WASD move · Mouse look · Hold RMB scope · LMB fire · R reload · Shift sprint · Space jump · V camera<br>CONTROLLER: Left stick move · Right stick look · LT scope · RT fire · A jump · X reload</div><button id="enter">ENTER THE WORLD</button><div id="load">Animal models stream from their CC0 hosts. Internet required.</div></div></div>
+<div id="scope"><div id="scopeLine"></div><span id="scopeTip">OPTIC · HOLD TO AIM</span></div>
+<div id="touch"><div class="touchGroup touchLeft"><button data-move="forward">▲</button><button data-move="left">◀</button><button data-move="back">▼</button><button data-move="right">▶</button></div><div class="touchGroup touchRight"><button data-act="aim">AIM</button><button data-act="fire">FIRE</button><button data-act="jump">JUMP</button><button data-act="interact">USE</button></div></div>
+<div id="modal"><div class="modalCard panel"><div class="modalHead"><h2 id="modalTitle">FIELD MENU</h2><button id="closeModal" class="close">CLOSE ✕</button></div><div id="modalBody"></div></div></div>
+<div id="toast" class="panel"></div>
+<div id="lobby"><div class="lobbyCard panel">
+ <div class="logo">WILDRIFT</div><div class="tag">THE FRONTIER IS YOURS TO EXPLORE</div>
+ <p class="intro">A connected hunting frontier across distant regions. Explore forests, alpine country, savanna, rainforest and red deserts. Build your outpost, meet other hunters, track wildlife and bring trophies home.</p>
+ <div class="lobbyFields"><input id="playerName" maxlength="18" value="Hunter" placeholder="Hunter name"><input id="roomCode" maxlength="8" placeholder="ROOM CODE (JOIN)"></div>
+ <div class="lobbyGrid" style="margin-top:12px"><button id="soloBtn">SOLO EXPEDITION</button><button id="hostBtn">HOST CO-OP PARTY</button><button id="joinBtn">JOIN A PARTY</button></div>
+ <div id="lobbyStatus" class="lobbyStatus">2–4 PLAYER ONLINE ROOMS · HOST A ROOM OR ENTER A CODE</div>
+ <div class="tiny">WASD MOVE · MOUSE LOOK · RMB SCOPE · LMB FIRE · R RELOAD · SHIFT SPRINT · SPACE JUMP · E INTERACT · V CAMERA. Controller and touch controls supported. Online rooms sync player position and chat.</div>
+</div></div>
+<div id="toast" class="panel"></div>
 <script type="module" src="/game.js"></script>
 </body></html>
