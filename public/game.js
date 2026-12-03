@@ -19,8 +19,9 @@ const keys=new Set(),touchKeys=new Set(),regions=[
 ];
 const state={started:false,mode:'solo',room:'',playerId:'',ws:null,pendingAction:null,third:false,aim:false,mouseAim:false,padAim:false,boatMode:false,selectedBuild:null,buildPreview:null,ammo:5,reserve:25,cash:2500,health:100,hunger:100,stamina:100,day:8,weather:'CLEAR',loaded:0,failed:0,loadIndex:0,loading:false,harvests:0,regionsVisited:new Set(['North America']),built:0,purchases:0,chats:0,shotCooldown:0,lastState:0,pin:null};
 const player={x:0,z:0,yaw:0,pitch:0,jump:0,vy:0,ground:true,speed:0};
+let playerAvatar=null;
 const animalRecords=[],animalMeshes=[],mixers=[],templateCache=new Map(),templatePromises=new Map(),npcs=[],remotePlayers=new Map(),placed=[];
-let toastTimer=0,rifleGroup=null,boat=null,boatSpeed=0,frameCount=0,lastNpcHunt=0,nightLamp=null;
+let toastTimer=0,rifleGroup=null,boat=null,boatSpeed=0,landVehicles=[],frameCount=0,lastNpcHunt=0,nightLamp=null;
 const missions=[
  {name:'Report to the ranger camp',desc:'Find the ranger board at your starting outpost.',done:()=>state.campVisit},
  {name:'Make your first harvest',desc:'Track and harvest a wild animal.',done:()=>state.harvests>=1},
@@ -150,10 +151,25 @@ function createBoat(){
  box(g,2.4,.22,1,0x263c3b,0,2.55,-1.2);cylinder(g,.28,.28,.9,0x25292a,0,.5,-5.8,8).rotation.x=Math.PI/2;
  g.scale.set(1.3,1.3,1.3);g.position.set(70,heightAt(70,34)+.5,34);scene.add(g);return g;
 }
+function createLandVehicle(kind,x,z){
+ const g=new THREE.Group();
+ if(kind==='ATV'){
+  for(const [wx,wz] of [[-1.05,-1.25],[1.05,-1.25],[-1.05,1.25],[1.05,1.25]]){const w=cylinder(g,.55,.55,.32,0x171b1b,wx,.58,wz,12);w.rotation.z=Math.PI/2;const hub=cylinder(g,.2,.2,.34,0x858b83,wx,.58,wz,10);hub.rotation.z=Math.PI/2;}
+  box(g,1.65,.42,2.5,0x9d3d25,0,.98,0);box(g,.82,.3,.95,0x282d2a,0,1.3,.45);box(g,.12,.12,1.7,0x858b83,0,1.55,-.9);box(g,1.2,.1,.15,0x242927,0,1.63,-1.6);
+  for(const s of [-1,1]){cylinder(g,.06,.06,.72,0x8a8e88,s*.5,1.52,-1.1,8).rotation.z=s*.25;}
+ }else{
+  box(g,2.4,.8,4.4,0x586b58,0,1.15,0);box(g,2.25,1.05,1.9,0x33433c,0,2,1.05);box(g,2.1,.75,1.55,0x7a8f89,0,2.15,.15);
+  for(const [wx,wz] of [[-1.2,-1.4],[1.2,-1.4],[-1.2,1.4],[1.2,1.4]]){const w=cylinder(g,.52,.52,.34,0x15191a,wx,.58,wz,12);w.rotation.z=Math.PI/2;const hub=cylinder(g,.2,.2,.36,0xa2a39b,wx,.58,wz,10);hub.rotation.z=Math.PI/2;}
+  box(g,2.25,.14,1.8,0x252e2b,0,.9,-1.45);
+ }
+ g.position.set(x,heightAt(x,z),z);scene.add(g);landVehicles.push({kind,group:g,speed:0});return g;
+}
 function addDock(){
  for(let i=0;i<7;i++)box(scene,5,.55,4,0x594732,66,heightAt(66,30)+.1,12+i*4);
  for(const x of [63,69])for(const z of [12,38])cylinder(scene,.25,.3,3,0x4b3826,x,heightAt(x,z)+1.4,z,8);
  boat=createBoat();
+ createLandVehicle('ATV',-22,22);
+ createLandVehicle('Pickup',-38,25);
 }
 function createRifle(){
  const g=new THREE.Group();const black=mat(0x202725,.36,.72),steel=mat(0x606965,.28,.82),wood=mat(0x58402c,.72),rubber=mat(0x171b1a,.8);
@@ -255,7 +271,9 @@ function distance(x,z,a,b){return Math.hypot(x-a,z-b);}
 function nearestNPC(){return npcs.filter(n=>n.alive).sort((a,b)=>distance(player.x,player.z,a.x,a.z)-distance(player.x,player.z,b.x,b.z))[0];}
 function interact(){
  if(state.selectedBuild){return;}
+ if(state.landVehicle&&!state.boatMode){state.landVehicle=null;notify('Vehicle parked.',1.5);return;}
  if(state.boatMode){const r=regionAt(boat.position.x,boat.position.z);if(r&&distance(boat.position.x,boat.position.z,r.cx,r.cz)<r.r-80){state.boatMode=false;player.x=boat.position.x+6;player.z=boat.position.z;player.yaw=boat.rotation.y;notify('Disembarked at '+r.name,2);refreshHUD();}else notify('Find a shoreline before leaving the boat.',2);return;}
+ const landRide=landVehicles.find(v=>distance(player.x,player.z,v.group.position.x,v.group.position.z)<10);if(landRide&&!state.boatMode){state.landVehicle=landRide;notify('Mounted '+landRide.kind+' · WASD to drive · E to park.',2.5);return;}
  if(distance(player.x,player.z,boat.position.x,boat.position.z)<16){state.boatMode=true;notify('Speedboat boarded · WASD steer · E disembark at shore.',3);return;}
  if(harvestNearest())return;
  const npc=nearestNPC();if(npc&&distance(player.x,player.z,npc.x,npc.z)<13){if(npc.role==='shop')openShop();else openChat(npc);return;}
@@ -332,7 +350,13 @@ function movePlayer(dt){
   if(pad.buttons[2]?.pressed&&!state.padReload)reload();state.padReload=!!pad.buttons[2]?.pressed;
   if(pad.buttons[1]?.pressed&&!state.padInteract){interact();}state.padInteract=!!pad.buttons[1]?.pressed;
  }
- if(state.boatMode){
+ if(state.landVehicle&&!state.boatMode){
+  const v=state.landVehicle;const turn=side||((val('arrowright')?1:0)-(val('arrowleft')?1:0));v.group.rotation.y-=turn*dt*1.15;
+  const throttle=forward||((val('arrowup')?1:0)-(val('arrowdown')?1:0));v.speed=THREE.MathUtils.damp(v.speed,throttle*18,2.2,dt);
+  const nx=v.group.position.x-Math.sin(v.group.rotation.y)*v.speed*dt,nz=v.group.position.z-Math.cos(v.group.rotation.y)*v.speed*dt;
+  if(regionAt(nx,nz)){v.group.position.x=nx;v.group.position.z=nz;}v.group.position.y=heightAt(v.group.position.x,v.group.position.z);player.x=v.group.position.x;player.z=v.group.position.z;player.yaw=v.group.rotation.y;
+  camera.position.set(player.x+Math.sin(player.yaw)*8,heightAt(player.x,player.z)+4,player.z+Math.cos(player.yaw)*8);camera.lookAt(player.x,heightAt(player.x,player.z)+1.6,player.z);
+ }else if(state.boatMode){
   const turn=side||((val('arrowright')?1:0)-(val('arrowleft')?1:0));boat.rotation.y-=turn*dt*.95;
   const throttle=forward||((val('arrowup')?1:0)-(val('arrowdown')?1:0));boatSpeed=THREE.MathUtils.damp(boatSpeed,throttle*32,1.8,dt);
   boat.position.x+=-Math.sin(boat.rotation.y)*boatSpeed*dt;boat.position.z+=-Math.cos(boat.rotation.y)*boatSpeed*dt;boat.position.y=-1.2+Math.sin(clock.elapsedTime*2)*.14;
@@ -343,6 +367,7 @@ function movePlayer(dt){
   if(regionAt(nx,nz)){player.x=nx;player.z=nz;}else if(sprint)state.stamina=Math.max(0,state.stamina-14*dt);
   player.vy-=20*dt;player.jump+=player.vy*dt;if(player.jump<=0){player.jump=0;player.vy=0;player.ground=true;}
   const gy=heightAt(player.x,player.z);
+  playerAvatar.position.set(player.x,gy,player.z);playerAvatar.rotation.y=player.yaw;playerAvatar.visible=state.third;
   if(state.third){const back=5.2;camera.position.set(player.x+Math.sin(player.yaw)*back,gy+3+player.jump,player.z+Math.cos(player.yaw)*back);camera.lookAt(player.x,gy+1.35+player.jump,player.z);}
   else{camera.position.set(player.x,gy+1.68+player.jump,player.z);camera.rotation.set(player.pitch,player.yaw,0,'YXZ');}
   if(sprint&&v.lengthSq()>.1)state.stamina=Math.max(0,state.stamina-22*dt);else state.stamina=Math.min(100,state.stamina+13*dt);
@@ -403,4 +428,4 @@ function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMa
 window.addEventListener('resize',resize);
 
 scene.add(new THREE.HemisphereLight(0xd8e4e2,0x4b5c43,1.3));const sun=new THREE.DirectionalLight(0xffe5bd,2);sun.position.set(-500,1200,350);scene.add(sun);
-buildTerrain();addInstancedVegetation();buildCamp();addDock();rifleGroup=createRifle();restorePlaced();refreshHUD();update();
+buildTerrain();addInstancedVegetation();buildCamp();addDock();playerAvatar=createHuman(0x4c735c);scene.add(playerAvatar);playerAvatar.visible=false;rifleGroup=createRifle();restorePlaced();refreshHUD();update();
