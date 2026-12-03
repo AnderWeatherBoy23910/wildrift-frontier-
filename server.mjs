@@ -1,51 +1,26 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
-
-const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const PUBLIC = path.join(ROOT, 'public');
-const MIME = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml'
-};
-
-const server = http.createServer((req, res) => {
-  const url = new URL(req.url || '/', 'http://' + (req.headers.host || 'localhost'));
-  if (url.pathname === '/health') {
-    res.writeHead(200, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-    res.end(JSON.stringify({ ok: true, game: 'WILDRIFT BASIC BASE' }));
-    return;
-  }
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { allow: 'GET, HEAD' });
-    res.end('Method not allowed');
-    return;
-  }
-
-  let requested;
-  try { requested = decodeURIComponent(url.pathname); }
-  catch { res.writeHead(400); res.end('Bad request'); return; }
-  if (requested === '/') requested = '/index.html';
-  const target = path.resolve(PUBLIC, '.' + requested);
-  if (!target.startsWith(PUBLIC + path.sep)) {
-    res.writeHead(403); res.end('Forbidden'); return;
-  }
-
-  fs.stat(target, (err, info) => {
-    if (err || !info.isFile()) { res.writeHead(404); res.end('Not found'); return; }
-    res.writeHead(200, {
-      'content-type': MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
-      'content-length': info.size,
-      'cache-control': path.extname(target) === '.html' ? 'no-cache' : 'public, max-age=300'
-    });
-    if (req.method === 'HEAD') res.end();
-    else fs.createReadStream(target).pipe(res);
-  });
-});
-
-const port = Number(process.env.PORT || 3000);
-server.listen(port, '0.0.0.0', () => console.log('WILDRIFT BASIC BASE listening on ' + port));
+const ROOT=path.dirname(fileURLToPath(import.meta.url)), PUBLIC=path.join(ROOT,'public');
+const MIME={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml'};
+const rooms=new Map(), peers=new Set();
+function frame(text){const b=Buffer.from(text);let h;if(b.length<126){h=Buffer.from([0x81,b.length]);}else if(b.length<65536){h=Buffer.alloc(4);h[0]=0x81;h[1]=126;h.writeUInt16BE(b.length,2);}else{h=Buffer.alloc(10);h[0]=0x81;h[1]=127;h.writeBigUInt64BE(BigInt(b.length),2);}return Buffer.concat([h,b]);}
+function send(p,o){if(!p.socket.destroyed){try{p.socket.write(frame(JSON.stringify(o)));}catch{}}}
+function players(r){return [...r.players.values()].map(p=>({id:p.id,name:p.name,x:p.x||0,z:p.z||0,yaw:p.yaw||0,region:p.region||'North America'}));}
+function broadcast(r,o,except){for(const p of r.players.values())if(p!==except)send(p,o);}
+function leave(p){if(p.room){const r=rooms.get(p.room);if(r){r.players.delete(p.id);broadcast(r,{type:'player_left',id:p.id,players:players(r)});if(!r.players.size)rooms.delete(p.room);}}peers.delete(p);}
+function handle(p,m){
+ if(!m||typeof m!=='object')return;
+ if(m.type==='host'){let code;do{code=crypto.randomBytes(3).toString('hex').toUpperCase();}while(rooms.has(code));const r={code,players:new Map()};rooms.set(code,r);p.room=code;p.name=String(m.name||'Hunter').slice(0,18);p.x=0;p.z=0;p.yaw=0;p.region='North America';r.players.set(p.id,p);send(p,{type:'hosted',room:code,id:p.id,players:players(r),limit:4});return;}
+ if(m.type==='join'){const code=String(m.room||'').trim().toUpperCase(),r=rooms.get(code);if(!r){send(p,{type:'error',message:'Room not found. Check the code.'});return;}if(r.players.size>=4){send(p,{type:'error',message:'The hunting party is full (4 players maximum).'});return;}p.room=code;p.name=String(m.name||'Hunter').slice(0,18);p.x=0;p.z=0;p.yaw=0;p.region='North America';r.players.set(p.id,p);send(p,{type:'joined',room:code,id:p.id,players:players(r),limit:4});broadcast(r,{type:'player_joined',player:{id:p.id,name:p.name,x:0,z:0,yaw:0,region:p.region},players:players(r)},p);return;}
+ if(!p.room)return;const r=rooms.get(p.room);if(!r)return;
+ if(m.type==='state'){p.x=Number.isFinite(m.x)?Math.max(-6000,Math.min(6000,m.x)):p.x;p.z=Number.isFinite(m.z)?Math.max(-6000,Math.min(6000,m.z)):p.z;p.yaw=Number.isFinite(m.yaw)?m.yaw:p.yaw;p.region=String(m.region||p.region).slice(0,32);broadcast(r,{type:'player_state',player:{id:p.id,name:p.name,x:p.x,z:p.z,yaw:p.yaw,region:p.region}},p);}
+ else if(m.type==='chat'){const text=String(m.text||'').trim().slice(0,220);if(text)broadcast(r,{type:'chat',name:p.name,text,at:Date.now()});}
+ else if(m.type==='leave')leave(p);
+}
+function consume(p,chunk){p.buffer=Buffer.concat([p.buffer,chunk]);while(p.buffer.length>=2){const b=p.buffer[1],op=p.buffer[0]&15;let len=b&127,off=2;if(len===126){if(p.buffer.length<4)return;len=p.buffer.readUInt16BE(2);off=4;}else if(len===127){if(p.buffer.length<10)return;const n=p.buffer.readBigUInt64BE(2);if(n>65536n){p.socket.destroy();return;}len=Number(n);off=10;}if(!(b&128)){p.socket.destroy();return;}if(p.buffer.length<off+4+len)return;const mask=p.buffer.subarray(off,off+4);off+=4;const payload=Buffer.from(p.buffer.subarray(off,off+len));p.buffer=p.buffer.subarray(off+len);for(let i=0;i<payload.length;i++)payload[i]^=mask[i%4];if(op===8){p.socket.end();leave(p);return;}if(op===9){p.socket.write(Buffer.concat([Buffer.from([0x8a,payload.length]),payload]));continue;}if(op===1){try{handle(p,JSON.parse(payload.toString('utf8')));}catch{send(p,{type:'error',message:'Invalid message.'});}}}}
+const server=http.createServer((req,res)=>{const url=new URL(req.url||'/','http://'+(req.headers.host||'localhost'));if(url.pathname==='/health'){res.writeHead(200,{'content-type':'application/json','cache-control':'no-store'});res.end(JSON.stringify({ok:true,game:'WILDRIFT FRONTIER',rooms:rooms.size,players:peers.size}));return;}if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405,{allow:'GET, HEAD'});res.end('Method not allowed');return;}let name;try{name=decodeURIComponent(url.pathname);}catch{res.writeHead(400);res.end('Bad request');return;}if(name==='/')name='/index.html';const target=path.resolve(PUBLIC,'.'+name);if(!target.startsWith(PUBLIC+path.sep)){res.writeHead(403);res.end('Forbidden');return;}fs.stat(target,(err,st)=>{if(err||!st.isFile()){res.writeHead(404);res.end('Not found');return;}res.writeHead(200,{'content-type':MIME[path.extname(target).toLowerCase()]||'application/octet-stream','content-length':st.size,'cache-control':path.extname(target)==='.html'?'no-cache':'public, max-age=300'});if(req.method==='HEAD')res.end();else fs.createReadStream(target).pipe(res);});});
+server.on('upgrade',(req,socket)=>{const key=req.headers['sec-websocket-key'];if(req.url!=='/multiplayer'||!key||req.headers.upgrade?.toLowerCase()!=='websocket'){socket.destroy();return;}const accept=crypto.createHash('sha1').update(key+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+'\r\n\r\n');const p={id:crypto.randomUUID(),socket,buffer:Buffer.alloc(0),room:null,name:'Hunter',x:0,z:0,yaw:0,region:'North America'};peers.add(p);send(p,{type:'ready',id:p.id});socket.on('data',d=>consume(p,d));socket.on('close',()=>leave(p));socket.on('error',()=>leave(p));});
+const port=Number(process.env.PORT||3000);server.listen(port,'0.0.0.0',()=>console.log('WILDRIFT FRONTIER listening on '+port));
