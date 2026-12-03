@@ -20,7 +20,7 @@ const keys=new Set(),touchKeys=new Set(),regions=[
 const state={started:false,mode:'solo',room:'',playerId:'',ws:null,pendingAction:null,third:false,aim:false,mouseAim:false,padAim:false,boatMode:false,selectedBuild:null,buildPreview:null,ammo:5,reserve:25,cash:2500,health:100,hunger:100,stamina:100,day:8,weather:'CLEAR',loaded:0,failed:0,loadIndex:0,loading:false,harvests:0,regionsVisited:new Set(['North America']),built:0,purchases:0,chats:0,shotCooldown:0,lastState:0,pin:null};
 const player={x:0,z:0,yaw:0,pitch:0,jump:0,vy:0,ground:true,speed:0};
 let playerAvatar=null;
-const animalRecords=[],animalMeshes=[],mixers=[],templateCache=new Map(),templatePromises=new Map(),npcs=[],remotePlayers=new Map(),placed=[];
+const climbables=[],animalRecords=[],animalMeshes=[],mixers=[],templateCache=new Map(),templatePromises=new Map(),npcs=[],remotePlayers=new Map(),placed=[];
 let toastTimer=0,rifleGroup=null,boat=null,boatSpeed=0,landVehicles=[],frameCount=0,lastNpcHunt=0,nightLamp=null;
 const missions=[
  {name:'Report to the ranger camp',desc:'Find the ranger board at your starting outpost.',done:()=>state.campVisit},
@@ -79,6 +79,12 @@ function buildTerrain(){
   g.setAttribute('color',new THREE.Float32BufferAttribute(cols,3));g.computeVertexNormals();
   const mesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:1}));mesh.position.set(r.cx,0,r.cz);scene.add(mesh);
  }
+}
+function addMainRoad(){
+ const positions=[],indices=[],steps=110,z0=-180,z1=210;
+ for(let i=0;i<=steps;i++){const z=z0+(z1-z0)*i/steps;for(const x of [-5,5])positions.push(x,heightAt(x,z)+.16,z);if(i<steps){const a=i*2;indices.push(a,a+1,a+2,a+1,a+3,a+2);}}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));g.setIndex(indices);g.computeVertexNormals();
+ const road=new THREE.Mesh(g,new THREE.MeshStandardMaterial({color:0x5e5748,roughness:1}));scene.add(road);
 }
 function addInstancedVegetation(){
  for(const r of regions){
@@ -431,7 +437,7 @@ document.addEventListener('contextmenu',e=>e.preventDefault());
 $('game').addEventListener('click',()=>{if(state.started&&document.pointerLockElement!==$('game'))$('game').requestPointerLock?.();});
 $('closeModal').onclick=closeModal;$('modal').addEventListener('click',e=>{if(e.target.id==='modal')closeModal();});
 $('modalBody').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.buy!==undefined)buyWeapon(b.dataset.buy);if(b.dataset.gear!==undefined)buyGear(Number(b.dataset.gear));if(b.dataset.build)placementMode(b.dataset.build);});
-$('rangeBtn').onclick=()=>{state.rangefinderActive=!state.rangefinderActive;notify(state.rangefinderActive?'Rangefinder active.':'Rangefinder off.',1.6);};$('shopBtn').onclick=openShop;$('buildBtn').onclick=openBuild;$('chatBtn').onclick=()=>openChat();$('mapBtn').onclick=openMap;$('helpBtn').onclick=()=>openModal('FIELD CONTROLS','<p><b>Move:</b> WASD · mouse look · Shift sprint · Space jump · F rangefinder</p><p><b>Hunt:</b> Hold right mouse to scope · Left mouse to fire · R reload · E harvest</p><p><b>World:</b> E interact · I shop · B build · C chat · M drop map pin · K objectives · V camera</p><p><b>Speedboat:</b> Board at the east dock with E · WASD steer and throttle · E disembark at shore.</p><p><b>Controller:</b> Left stick move · right stick look · LT scope · RT fire · A jump · X reload · B interact · Y camera.</p>');
+$('rangeBtn').onclick=()=>{state.rangefinderActive=!state.rangefinderActive;notify(state.rangefinderActive?'Rangefinder active.':'Rangefinder off.',1.6);};$('shopBtn').onclick=openShop;$('buildBtn').onclick=openBuild;$('chatBtn').onclick=()=>openChat();$('mapBtn').onclick=openMap;$('helpBtn').onclick=()=>openModal('FIELD CONTROLS','<p><b>Move:</b> WASD · mouse look · Shift sprint · Space jump · F rangefinder</p><p><b>Hunt:</b> Hold right mouse to scope · Left mouse to fire · R reload · E harvest · W/S climb</p><p><b>World:</b> E interact · I shop · B build · C chat · M drop map pin · K objectives · V camera</p><p><b>Speedboat:</b> Board at the east dock with E · WASD steer and throttle · E disembark at shore.</p><p><b>Controller:</b> Left stick move · right stick look · LT scope · RT fire · A jump · X reload · B interact · Y camera.</p>');
 $('soloBtn').onclick=()=>startGame('solo');$('hostBtn').onclick=()=>connectOnline('host');$('joinBtn').onclick=()=>connectOnline('join');
 for(const b of document.querySelectorAll('[data-move]')){const map={forward:'w',back:'s',left:'a',right:'d'},k=map[b.dataset.move];b.onpointerdown=e=>{e.preventDefault();touchKeys.add(k);};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>touchKeys.delete(k);}
 for(const b of document.querySelectorAll('[data-act]')){const a=b.dataset.act;b.onpointerdown=e=>{e.preventDefault();if(a==='aim'){state.padAim=true;setAim(true);}if(a==='fire')fire();if(a==='jump'&&player.ground){player.vy=8;player.ground=false;}if(a==='interact')interact();};b.onpointerup=b.onpointercancel=b.onpointerleave=()=>{if(a==='aim'){state.padAim=false;setAim(state.mouseAim);}};}
@@ -439,4 +445,4 @@ function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMa
 window.addEventListener('resize',resize);
 
 scene.add(new THREE.HemisphereLight(0xd8e4e2,0x4b5c43,1.3));const sun=new THREE.DirectionalLight(0xffe5bd,2);sun.position.set(-500,1200,350);scene.add(sun);
-buildTerrain();addInstancedVegetation();buildCamp();addDock();playerAvatar=createHuman(0x4c735c);scene.add(playerAvatar);playerAvatar.visible=false;rifleGroup=createRifle();restorePlaced();refreshHUD();update();
+buildTerrain();addMainRoad();addInstancedVegetation();buildCamp();addDock();playerAvatar=createHuman(0x4c735c);scene.add(playerAvatar);playerAvatar.visible=false;rifleGroup=createRifle();restorePlaced();refreshHUD();update();
