@@ -17,7 +17,7 @@ const keys=new Set(),touchKeys=new Set(),regions=[
  {name:'Australia',country:'Northern Territory',cx:150,cz:2850,r:1010,kind:'outback',color:0x9a6745,tree:0x657343,base:0},
  {name:'Arctic Circle',country:'Alaska · Northern Canada',cx:2850,cz:2850,r:980,kind:'arctic',color:0x9baba7,tree:0x536d6d,base:4}
 ];
-const state={started:false,mode:'solo',room:'',playerId:'',ws:null,pendingAction:null,third:false,aim:false,mouseAim:false,padAim:false,boatMode:false,selectedBuild:null,buildPreview:null,ammo:5,reserve:25,cash:2500,health:100,hunger:100,stamina:100,day:8,weather:'CLEAR',loaded:0,failed:0,loadIndex:0,loading:false,harvests:0,regionsVisited:new Set(['North America']),built:0,purchases:0,chats:0,shotCooldown:0,lastState:0,pin:null};
+const state={started:false,mode:'solo',room:'',playerId:'',ws:null,pendingAction:null,third:false,aim:false,mouseAim:false,padAim:false,boatMode:false,selectedBuild:null,buildPreview:null,ammo:5,reserve:25,cash:2500,health:100,hunger:100,stamina:100,day:8,weather:'CLEAR',loaded:0,failed:0,loadIndex:0,loading:false,harvests:0,regionsVisited:new Set(['North America']),built:0,purchases:0,chats:0,shotCooldown:0,lastState:0,pin:null,climbing:false,climbHeight:0};
 const player={x:0,z:0,yaw:0,pitch:0,jump:0,vy:0,ground:true,speed:0};
 let playerAvatar=null;
 const climbables=[],animalRecords=[],animalMeshes=[],mixers=[],templateCache=new Map(),templatePromises=new Map(),npcs=[],remotePlayers=new Map(),placed=[];
@@ -227,7 +227,10 @@ function makeStructure(type,x,z){
  }else if(type==='Campfire'){
   cylinder(g,1.5,1.8,.35,0x554e43,0,.17,0,14);for(let i=0;i<5;i++){const l=box(g,.22,.3,2.4,0x62442b,0,.45,0);l.rotation.y=i*Math.PI/5;}const flame=new THREE.Mesh(new THREE.ConeGeometry(.65,2.2,8),new THREE.MeshBasicMaterial({color:0xff8c31}));flame.position.y=1.7;g.add(flame);const light=new THREE.PointLight(0xff8e39,1.8,20);light.position.y=2;g.add(light);
  }else if(type==='Hunting blind'){
-  box(g,4,3,4,0x536447,0,1.5,0);box(g,4.3,.25,4.3,0x3b4035,0,3.15,0);box(g,1.8,.7,.15,0x18231d,0,2,2.05);cylinder(g,.1,.1,3.2,0x62482e,-1.4,4.5,-1.3,8);
+  box(g,4,3,4,0x536447,0,1.5,0);box(g,4.3,.25,4.3,0x3b4035,0,3.15,0);box(g,1.8,.7,.15,0x18231d,0,2,2.05);
+  for(const side of [-1,1])cylinder(g,.09,.09,4.3,0x654a30,side*.72,2.05,2.25,8);
+  for(let rung=0;rung<7;rung++)box(g,1.45,.1,.13,0x9a7547,0,.35+rung*.58,2.25);
+  climbables.push({x,z:z+2.3,top:4.1});
  }else if(type==='Trail camera'){
   box(g,.7,1.2,.45,0x344834,0,1,0);box(g,.3,.25,.1,0x141b18,0,1.1,.27);cylinder(g,.12,.12,.08,0x90acb0,0,1.1,.35,12);
  }else if(type==='Trophy pedestal'){
@@ -278,10 +281,12 @@ function distance(x,z,a,b){return Math.hypot(x-a,z-b);}
 function nearestNPC(){return npcs.filter(n=>n.alive).sort((a,b)=>distance(player.x,player.z,a.x,a.z)-distance(player.x,player.z,b.x,b.z))[0];}
 function interact(){
  if(state.selectedBuild){return;}
+ if(state.climbing){state.climbing=false;state.climbHeight=0;notify('Stepped off the hunting blind ladder.',1.5);return;}
  if(state.landVehicle&&!state.boatMode){state.landVehicle=null;notify('Vehicle parked.',1.5);return;}
  if(state.boatMode){const r=regionAt(boat.position.x,boat.position.z);if(r&&distance(boat.position.x,boat.position.z,r.cx,r.cz)<r.r-80){state.boatMode=false;player.x=boat.position.x+6;player.z=boat.position.z;player.yaw=boat.rotation.y;notify('Disembarked at '+r.name,2);refreshHUD();}else notify('Find a shoreline before leaving the boat.',2);return;}
  const landRide=landVehicles.find(v=>distance(player.x,player.z,v.group.position.x,v.group.position.z)<10);if(landRide&&!state.boatMode){state.landVehicle=landRide;notify('Mounted '+landRide.kind+' · WASD to drive · E to park.',2.5);return;}
  if(distance(player.x,player.z,boat.position.x,boat.position.z)<16){state.boatMode=true;notify('Speedboat boarded · WASD steer · E disembark at shore.',3);return;}
+ const ladder=climbables.find(v=>distance(player.x,player.z,v.x,v.z)<5);if(ladder){state.climbing=true;state.climbHeight=0;player.x=ladder.x;player.z=ladder.z;notify('Climbing ladder · W up, S down, E to exit.',2.5);return;}
  if(harvestNearest())return;
  const npc=nearestNPC();if(npc&&distance(player.x,player.z,npc.x,npc.z)<13){if(npc.role==='shop')openShop();else openChat(npc);return;}
  if(distance(player.x,player.z,18,24)<20){state.campVisit=true;updateMissions();openMissions();return;}
@@ -359,7 +364,10 @@ function movePlayer(dt){
   if(pad.buttons[2]?.pressed&&!state.padReload)reload();state.padReload=!!pad.buttons[2]?.pressed;
   if(pad.buttons[1]?.pressed&&!state.padInteract){interact();}state.padInteract=!!pad.buttons[1]?.pressed;
  }
- if(state.landVehicle&&!state.boatMode){
+ if(state.climbing){
+  const climb=(val('w')?1:0)-(val('s')?1:0);state.climbHeight=clamp(state.climbHeight+climb*dt*2.1,0,4.1);
+  camera.position.set(player.x,heightAt(player.x,player.z)+1.65+state.climbHeight,player.z+4.2);camera.lookAt(player.x,heightAt(player.x,player.z)+2+state.climbHeight,player.z);
+ }else if(state.landVehicle&&!state.boatMode){
   const v=state.landVehicle;const turn=side||((val('arrowright')?1:0)-(val('arrowleft')?1:0));v.group.rotation.y-=turn*dt*1.15;
   const throttle=forward||((val('arrowup')?1:0)-(val('arrowdown')?1:0));v.speed=THREE.MathUtils.damp(v.speed,throttle*18,2.2,dt);
   const nx=v.group.position.x-Math.sin(v.group.rotation.y)*v.speed*dt,nz=v.group.position.z-Math.cos(v.group.rotation.y)*v.speed*dt;
