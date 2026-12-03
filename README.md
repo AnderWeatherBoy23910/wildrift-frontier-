@@ -1,37 +1,43 @@
-# WILDRIFT — Basic Base
+# WILDRIFT — Frontier Foundation
 
-A deliberately small, working foundation for WILDRIFT, not the finished game.
+A compact, actively deployable browser-game foundation. The project intentionally keeps a small root-level layout so GitHub uploads and Render deployments stay simple.
 
-## Included
-- A walkable forest/meadow valley with a dirt track and pond.
-- A 23-species exact-model starter roster. A species is skipped when its model URL fails; there are no substitute animals or primitive animal proxies.
-- A marksman rifle with an optic, zoom scope, firing ray and reload.
-- WASD + mouse, sprint, jump, first/third-person toggle and gamepad controls.
-- Six animal models load initially. Use **Add next species** or **Load all 23** to test more models.
+## Included right now
+
+- Six large island regions: North America, African savanna, European Alps, South America, Australian outback and the Arctic.
+- A 23-species model-backed wildlife catalogue. The game spawns multiple individuals from those model sources (about 50 animals when all available sources load); failed URLs are skipped rather than replaced with incorrect animals.
+- Wildlife wandering, turning and fleeing behavior. Models with animation clips play them; rigged models without clips get a basic leg cycle. Static unrigged models still move as whole models and do not have true skeletal gait.
+- A speedboat for ocean travel, plus a drivable ATV and pickup near camp.
+- Custom in-game rifle mesh, center-screen crosshair, hold-to-aim scope zoom and an animal rangefinder.
+- 40 progressive weapon-shop variants and field gear. The variants share a procedural rifle base mesh in this build; they are not 40 individually sourced gun models.
+- Ranger camp, campers, trader, two daytime hunter NPCs, typed NPC chat, expedition board and eight objectives.
+- Shelter/campfire/blind/trail-camera/trophy-pedestal placement. Placed items are saved in local browser storage.
+- Harvesting and 3D animal-model trophy displays.
+- Health, hunger and stamina; first/third-person view; keyboard/mouse, controller and touch controls.
+- A title screen with Solo, Host Co-op and Join Co-op. The small WebSocket server supports up to four players, syncing names, positions and party chat.
 
 ## Run locally
-Requires Node.js 20 or newer:
+
+Node.js 20 or newer:
 ```sh
 npm run check
 npm start
 ```
-Open http://localhost:3000.
+Then open http://localhost:3000.
 
 ## Render
-Connect this repository as a Node Web Service. Leave Root Directory blank.
-- Build command: `npm run check`
-- Start command: `npm start`
-- Health check: `/health`
 
-There is no `scripts/check.mjs` dependency and no external npm package dependency. The checker is defined directly in `package.json`.
+- Root directory: blank
+- Build: `npm run check`
+- Start: `npm start`
+- Health endpoint: `/health`
 
-## Controls
-- WASD: move; mouse: look
-- Hold right mouse / LT: scope
-- Left mouse / RT: fire
-- R / X: reload
-- Shift: sprint; Space / A: jump
-- V: first/third-person
+No package-install step or external Node dependency is required.
 
-## Models
-Animal and rifle models stream from external HTTPS model hosts and are not bundled in this repository. Internet access is required. Most animal models are static poses; four roster entries include animation clips. This baseline does not yet provide full wildlife AI or walking behavior.
+## Important limitations
+
+- Animal GLBs are loaded from external hosts, not bundled. An unreachable URL, CORS restriction or host change means that model will be skipped.
+- Only the species in `public/animals.js` are included. More correctly matched animal sources can be added as they are verified.
+- Several included animal models are static, so their movement is not the same as fully rigged, professionally animated wildlife.
+- Online rooms sync player positions and chat only in this stage. Animal harvests, structures, mission progress and inventories are not yet authoritative shared multiplayer state.
+- Room state is held in server memory and resets if the service restarts. This is a playable prototype foundation, not a finished AAA game.
